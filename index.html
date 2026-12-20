@@ -567,13 +567,28 @@
       }
     ];
 
+    const ANALYTICS_URL = "https://script.google.com/macros/s/AKfycbzFjVxQbxnCRUqRKNH-A0DGOmOmf06PD4sePr3WwWamSHTHudZrYEcZDAJi946XOpnx/exec";
+
+    function trackEvent(event, detail = '', score = '', maxScore = '') {
+      try {
+        fetch(ANALYTICS_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          credentials: 'omit',
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify({ event, detail, score, max_score: maxScore })
+        }).catch(() => {});
+      } catch (_) {}
+    }
+
     const state = {
       filter: 'all',
       answers: {}, // id -> selectedIndex
       streak: 0,
       bestStreak: 0,
       boardScores: {}, // boardId -> earnedMarks
-      reportCelebrated: {}
+      reportCelebrated: {},
+      mcqLoggedKeys: {}
     };
 
     const MAX_BOARD_MARKS = BOARD_QS.reduce((sum, q) => sum + q.marks, 0);
@@ -719,6 +734,12 @@
         document.getElementById('report-accuracy').textContent = `${acc}%`;
         document.getElementById('report-best-streak').textContent = `${state.bestStreak}`;
 
+        const logKey = `${state.filter}-${correctCount}-${items.length}`;
+        if (!state.mcqLoggedKeys[logKey]) {
+          state.mcqLoggedKeys[logKey] = true;
+          trackEvent('mcq_completed', state.filter, correctCount, items.length);
+        }
+
         if (acc >= 80) {
           document.getElementById('report-badge').textContent = 'Topper Mode! 80%+';
           document.getElementById('report-headline').textContent = 'Zabardast! Board Ready Score!';
@@ -838,6 +859,7 @@
 
       state.boardScores[id] = earned;
       updateHeaderStats();
+      trackEvent('board_checked', `${q.id.toUpperCase()} (${q.ref.split('•')[0].trim()})`, earned, q.marks);
 
       const badge = document.getElementById(`${id}-badge`);
       badge.textContent = `Marks: ${earned} / ${q.marks}`;
@@ -987,6 +1009,7 @@
       getFilteredMcqs().forEach(q => { delete state.answers[q.id]; });
       state.streak = 0;
       state.reportCelebrated = {};
+      state.mcqLoggedKeys = {};
       renderMcqs();
       showToast('Test reset! Ready for a fresh round.');
     });
@@ -996,6 +1019,7 @@
       const items = getFilteredMcqs();
       const correctCount = items.filter(q => state.answers[q.id] === q.correctIndex).length;
       const text = `🎯 Maine TrickShala Class 10 Maths Test mein ${correctCount}/${items.length} score kiya! 🔥 @bytrickshala`;
+      trackEvent('copy_score', state.filter, correctCount, items.length);
       try {
         await navigator.clipboard.writeText(text);
         showToast('Score copied! YouTube comment mein paste karo!');
@@ -1025,6 +1049,13 @@
     renderBoardQs();
     generateBoardChecker();
     safeIcons();
+
+    try {
+      if (!sessionStorage.getItem('ts_pv_sent')) {
+        sessionStorage.setItem('ts_pv_sent', '1');
+        trackEvent('page_view', 'bytrickshala.github.io', '', '');
+      }
+    } catch (_) {}
   </script>
 </body>
 </html>
